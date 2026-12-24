@@ -1,0 +1,17 @@
+,value
+n,120.0
+n0,0.0
+prevalence0,0.0
+AP0,
+ROC_AUC,
+brier,0.03486908210748622
+logloss,0.1356198467660033
+precision0,0.0
+recall0,
+F1_0,0.0
+detected,0.0
+false_alarms,5.0
+alerts,5.0
+precision24,0.0
+recall24,
+AP0_lift,

@@ -67,15 +67,6 @@ Figure 3.4 shows two live Spark workers and completed Kafka-to-Bronze batch appl
 
 Figure 3.5 shows Snappy-compressed Parquet objects under year, month, day, and hour partitions in the MinIO Bronze bucket. The infrastructure screenshots document the thesis prototype; see the main README for the current PoC scope.
 
-## Regenerating research outputs
+## Current backtest figures
 
-Use the existing stage commands from the repository root to generate fresh outputs under `models/metrics/`:
-
-```bash
-python models/run_pipeline.py --stage eda
-python models/run_pipeline.py --stage walk-forward
-python models/run_pipeline.py --stage rollout
-python models/run_pipeline.py --stage explain
-```
-
-Fresh outputs do not overwrite this curated gallery. If replacing a thesis image with a new run, update its caption and source ledger to distinguish the new run from the original experiment.
+Follow the [reference figure reproduction instructions](README.md#reproduction-and-archive) to generate the current LightGBM and equal-contribution DCA figures.

@@ -1,6 +1,8 @@
-# LightGBM project figures
+# Historical LightGBM figures
 
-These seven figures document **LightGBM with corrected equity risk premium units, a 36-month target, five features and 1:1 oversampling**. The [source ledger](sources.json) records the ERP formula and the model, training-data, prediction and image hashes under `lightgbm_runs`.
+[Current setup 2567 gallery](setup_2567/README.md)
+
+These seven historical figures document **hybrid LightGBM with corrected equity risk premium units, a 36-month target, five features and 1:1 oversampling**. The source ledger records the ERP formula and model, training-data, prediction and image hashes under `lightgbm_runs`. The reference backtest uses archived inputs. [Source ledger](sources.json) · [Reference results](../../README.md#run-the-lightgbm-reference-backtest)
 
 ## Out-of-sample evaluation
 
@@ -40,12 +42,13 @@ The local explanation concerns 31 December 2020, the last labeled row in the ref
 
 ## Reproduction and archive
 
-From the repository root:
+To refresh the committed gallery, rebuild the historical hybrid model from the bundled CSVs and export the figures from the repository root.
 
 ```bash
+python -m scripts.train_selected_model
 python -m scripts.export_lightgbm_figures
 ```
 
-The command loads the corrected model and predictions, reconstructs and verifies the hybrid training panel for SHAP, checks the out-of-sample metrics and portfolio terminal values, then writes these PNGs and updates the source ledger. To rebuild the reference model, first run `python -m scripts.train_selected_model`.
+The exporter verifies the hybrid training panel for SHAP, the walk-forward metrics and the portfolio terminal values before writing the PNGs, daily history and source ledger.
 
 [Historical XGBoost and thesis gallery](historical.md) preserves the earlier images and their provenance. The Airflow, Spark and MinIO screenshots in the main README describe the infrastructure PoC and are unchanged by the estimator selection.

@@ -1,0 +1,11 @@
+,value
+last_date,2020-12-31 00:00:00
+final_proba,0.9779244171765376
+in_sample_auc,0.9902146464646464
+in_sample_AP_0,0.9671397178168525
+in_sample_recall_0,0.8409090909090909
+in_sample_logloss,0.09411624534372755
+in_sample_brier,0.025128153782307247
+precision_top20,1.0
+historical_percentile,40.96045197740113
+historical_z_score,0.49213033327137645
