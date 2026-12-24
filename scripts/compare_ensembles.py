@@ -40,7 +40,7 @@ from models.src.features import (
 )
 from models.src.metrics import best_threshold_by_f1
 from models.src.tuning import fit_temporal_classifier, oversample_class_zero
-from models.src.walk_forward import generate_folds, split_train_val_internal
+from models.src.walk_forward import generate_folds, mature_index, split_train_val_internal
 
 HORIZON = 36
 MODELS = ("xgboost", "logistic_l2", "extra_trees", "hist_gb", "random_forest", "lightgbm")
@@ -100,16 +100,21 @@ def build_models():
     }
 
 
-def select_members(history, origin):
+def probability_quality(positive, p0):
+    """Rank probabilities by class-0 AP, then by lower Brier loss."""
+    return average_precision_score(positive, p0), -brier_score_loss(positive, p0)
+
+
+def select_members(history, origin, horizon=HORIZON):
     """Select among equal-weight blends using only mature earlier walk-forward scores."""
-    mature = history.loc[history.index + pd.offsets.MonthEnd(HORIZON) < origin]
+    mature = history.loc[mature_index(history.index, horizon, origin)]
     if mature.empty or mature["y"].nunique() < 2:
         return MODELS, (MODELS[0],), len(mature)
     positive = mature["y"].eq(0)
 
     def quality(members):
         p0 = mature[list(members)].mean(axis=1)
-        return average_precision_score(positive, p0), -brier_score_loss(positive, p0)
+        return probability_quality(positive, p0)
 
     blends = (group for size in range(2, len(MODELS) + 1) for group in combinations(MODELS, size))
     singles = ((model,) for model in MODELS)

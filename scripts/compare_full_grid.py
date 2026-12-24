@@ -16,6 +16,7 @@ from sklearn.model_selection import ParameterGrid
 from threadpoolctl import threadpool_limits
 
 from models.src.config import ALL_CANDIDATE_FEATURES, DATA_DIR, DEFAULT_FEATURES, ERP_FORMULA
+from models.src.walk_forward import mature_index
 from scripts.compare_ensembles import (
     MODELS,
     add_technical_indicators,
@@ -49,7 +50,7 @@ GRIDS = {
 TEST_DATES = pd.date_range("2005-01-31", "2020-12-31", freq="ME")
 
 
-def prepare_grid_values(raw, archived, horizon, *, historical_erp=False):
+def prepare_grid_values(raw, archived, horizon, *, historical_erp=False, historical_levels=False):
     values = compute_macro_and_valuation_features(
         apply_macro_release_lags(add_technical_indicators(raw, horizon)), horizon
     )
@@ -66,7 +67,11 @@ def prepare_grid_values(raw, archived, horizon, *, historical_erp=False):
         "drawdown_12m",
         "momentum_change",
     ]
-    candidates = list(dict.fromkeys([*DEFAULT_FEATURES, *ALL_CANDIDATE_FEATURES, *technical]))
+    macro = ALL_CANDIDATE_FEATURES
+    if historical_levels:
+        replacements = {"houst_yoy": "HOUST", "totalsa_yoy": "TOTALSA"}
+        macro = [replacements.get(name, name) for name in macro]
+    candidates = list(dict.fromkeys([*DEFAULT_FEATURES, *macro, *technical]))
     values = values[[c for c in candidates if c in values]].replace([np.inf, -np.inf], np.nan)
     archived_columns = archived.columns.intersection(DEFAULT_FEATURES).drop(
         "equity_risk_premium", errors="ignore"
@@ -93,17 +98,20 @@ def select_features(x, y, policy):
     return selected
 
 
-def make_folds(values, target, horizon, policy):
+def make_folds(values, target, horizon, policy, *, years=None):
     folds, audit = [], []
     gap = pd.offsets.MonthEnd(horizon)
-    for year in [*range(1982, 2000), *range(2005, 2021)]:
+    grid_calendar = years is None
+    if grid_calendar:
+        years = (*range(1982, 2000), *range(2005, 2021))
+    for year in years:
         dates = target.loc[str(year)].index
         origin = dates.min()
-        train = target.index[target.index + gap < origin]
+        train = mature_index(target.index, horizon, origin)
         fit, es, val = [train[s] for s in split_train_val_internal(len(train), horizon)]
         assert len(fit) and len(es) and len(val) and len(dates) == 12
         assert fit.max() + gap < es.min() and val.max() + gap < origin
-        if year < 2005:
+        if grid_calendar and year < 2005:
             assert dates.max() + gap < TEST_DATES.min()
         cols = select_features(values.loc[fit], target.loc[fit], policy)
         assert cols

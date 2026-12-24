@@ -71,6 +71,11 @@ from .tracking import ExperimentTracker
 from .tuning import fit_temporal_classifier, oversample_class_zero, tune_xgb_random_search_timeval
 
 
+def mature_index(index: pd.DatetimeIndex, horizon: int, origin: pd.Timestamp) -> pd.DatetimeIndex:
+    """Signal months whose forward labels ended strictly before the decision month."""
+    return index[index + pd.offsets.MonthEnd(horizon) < origin]
+
+
 def generate_folds(
     n: int,
     min_train: int,
