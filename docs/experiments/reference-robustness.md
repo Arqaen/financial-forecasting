@@ -1,12 +1,83 @@
-# Robustness of the 36-month LightGBM reference
+# Official 36-month LightGBM backtest and historical robustness audit
 
-The historical edge over monthly dollar-cost averaging (DCA) depends on the
-2005–2008 episode and the equity risk premium (ERP). The 0.949 ROC-AUC comes
-from retrospective walk-forward predictions on a period used in the research.
-It requires confirmation on future forecasts with dated inputs. The audit fixes
-the horizon, classifier, oversampling, threshold rule and purchase delay.
+The official backtest evaluates every month from January 1982 through December
+2022 using archived inputs. DCA leads on terminal wealth, cumulative ROI and
+XIRR. The earlier hybrid experiment's advantage depended on the 2005–2008
+episode and equity risk premium (ERP). Its 0.949 ROC-AUC describes that hybrid
+experiment.
 
-## Dependence between outcomes
+## Why the historical study used 2005–2020
+
+<a id="why-the-reference-uses-20052020"></a>
+
+The earlier reference inherited the multi-horizon study's calendar. That study
+used 1982–1999 walk-forward predictions to select hyperparameters. The
+last 60-month development outcome matured in December 2004, before the January
+2005 test start. The four archived macro inputs already had coverage before that
+start date. December 2020 was the last signal month whose 60-month outcome and
+delayed purchase fit the shared 2 January 2026 valuation. At 36 months, the
+December 2022 label matures at the December 2025 close and the corresponding
+delayed purchase, if flagged, can execute on 2 January 2026. January 2023 would
+require January 2026 prices for its label and February 2026 for its delayed buy.
+[Multi-horizon methodology](multihorizon-grid/methodology.md#targets-and-chronological-protocol)
+
+### Comparison of the previous paths
+
+| Path | Walk-forward evaluation | Investment accounting | Input timing |
+| --- | --- | --- | --- |
+| Option 1, general pipeline (`models/run_pipeline.py`) | On the bundled dataset, its first annual fold starts in 1982 and the last full fold ends in 2022. | Monthly signal buys `2 ×` the base contribution on class 1 and contributes zero on class 0. DCA contributes once per month. The simulation uses the recorded monthly close. | The default coverage filter sees the whole prepared sample. Publication lags leave revised values and historical P/E in the panel. Same-close execution assumes the signal was available before the closing trade. |
+| Option 2, selected hybrid (`scripts/train_selected_model.py`) | Expanding history from 1962, annual refits with calendar-based 36-month purges and a historically fitted threshold. Its published evaluation covers 2005–2020. | Both accounts contribute 100 per month, use next-session execution, and are valued on 2 January 2026. An alert delays that month's purchase by 36 months. | Feature eligibility stays within fitting. Revised observations fill archive gaps, and ERP uses historical P/E without release provenance. Its separate 1962–2020 fit supports the hybrid gallery. |
+| Official reference | Annual folds and model settings from option 2, applied to the full 36-month calendar. | Option 2's contribution, execution and valuation rules. | Only archived observations from the decision date. The fitting and threshold blocks use labels that matured strictly before the fold opens. |
+
+The general pipeline's row-count purge matches a calendar purge only when rows
+have no monthly gaps. The official runner validates monthly price and decision
+coverage and applies a calendar-based purge. The long-history feature sweep in
+the workspace used a separate comparison with multiple feature sets, a later
+valuation date, a fixed calibration window and 10 bp fees. The official comparison
+uses the fixed settings and valuation of option 2.
+
+### Official results and checks
+
+The price and archive snapshots support every month of the evaluation. The
+first fold uses 128 unsampled fitting rows from January 1962 through August
+1972. Its latest threshold label matures on 31 December 1981, before the first
+signal on 31 January 1982. The 20 years from the training start to the first
+signal include the reserved validation and purge intervals. LightGBM uses the
+same hyperparameters, seed, fitting-only oversampling and class-1 F1 threshold
+rule as option 2. The last 20% of mature history is reserved for internal
+validation, with an additional 36-month fit-to-validation gap. LightGBM is
+configured for 100 boosting rounds without early stopping. The first validation
+half is retained as a reserved block and the second half sets the threshold.
+
+| Signal period | Strategy | Contributed | Final wealth | Cumulative ROI | XIRR | Max drawdown |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 1982–2022 | DCA | 49,200 | 611,109.68 | 1,142.09% | 9.07% | −56.78% |
+| 1982–2022 | LightGBM | 49,200 | 560,286.17 | 1,038.79% | 8.79% | −56.78% |
+
+The 492 decisions include 71 unfavorable outcomes and 86 alerts, with class-0
+AP of 0.112 versus a prevalence of 0.144. The 192 months from 2005–2020 already
+form part of this evaluation. Each portfolio starts with zero holdings and
+receives 100 at the first session after each signal month. Both use the S&P 500
+price index, fractional purchases, zero fees and cash interest, and the same
+terminal close. Dividends and taxes are excluded.
+
+For each strategy the runner reconciles recorded contribution dates and amounts,
+terminal cash, and final wealth derived independently from the contribution-level
+buy prices. ROI is wealth divided by contributed capital minus one. XIRR uses
+dated flows with the historical simulator's actual-days/365.25 convention.
+Maximum drawdown uses a daily chain-linked value series adjusted for external
+contributions. Integration tests check the expanding fits, label dates, threshold
+decisions, execution dates, equal flows, XIRR, drawdown and repeat-run consistency.
+The full suite passed 137 tests. Repeating the run produces identical signals
+and metrics in a new folder.
+
+The walk-forward fits avoid using future labels and revised macro observations
+within a fold. Historical research informed the 36-month configuration and
+hyperparameters, including the 1982–1999 development period and later strategy
+comparisons. The evaluation is retrospective. Monthly labels share 35 months
+of returns with adjacent labels, and oversampled probabilities are uncalibrated.
+
+## Dependence between outcomes in the historical hybrid run
 
 The 192 signals cover January 2005–December 2020. Class 0 means a non-positive
 S&P 500 price return from month-end to 36 months later. Adjacent labels share
@@ -45,19 +116,30 @@ vintage. The archived credit spread uses the latest common BAA and AAA month
 available on the decision date. The ERP still uses historical S&P 500 P/E
 without release provenance. [ALFRED real-time data](https://fred.stlouisfed.org/docs/api/fred/alfred.html) · [Philadelphia Fed M2 vintages](https://www.philadelphiafed.org/surveys-and-data/real-time-data-research/m2)
 
-| Feature | Archived months in 1962–1981 (240) | 1982–1999 (216) | 2005–2020 (192) |
-| --- | ---: | ---: | ---: |
-| ERP | 0 | 0 | 0 |
-| Credit spread | 0 | 37 | 191 |
-| Unemployment change | 240 | 216 | 192 |
-| M2 growth | 128 | 216 | 192 |
-| Building permits growth | 0 | 5 | 192 |
+| Feature | Archived months in 1962–1981 (240) | 1982–1999 (216) | 2000–2004 (60) | 2005–2020 (192) | 2021–2022 (24) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| ERP | 0 | 0 | 0 | 0 | 0 |
+| Credit spread | 0 | 37 | 60 | 191 | 24 |
+| Unemployment change | 240 | 216 | 60 | 192 | 24 |
+| M2 growth | 128 | 216 | 60 | 192 | 24 |
+| Building permits growth | 0 | 5 | 60 | 192 | 24 |
 
-The audit refits the same classifier on the original folds and scores the same
-dates. In the archive-only run, missing values stay missing. A candidate
-feature needs at least 60 nonmissing observations and more than one distinct
-value in the fitting block. The first test fold uses unemployment and M2.
-Feature availability changes across folds.
+The [bundled archive](../../models/reference/archived_features.csv) has all four
+macro inputs from August 1999 onward except for the credit spread in February
+2017. There is no archived version of ERP anywhere in 1982–2022, so even the
+2005–2020 hybrid result depends on inputs without documented publication dates.
+
+The official run leaves missing values as missing. A candidate needs at least 60
+nonmissing observations and more than one distinct value in the unsampled fitting
+block. Unemployment first qualifies in 1982, M2 in 1987, credit in 2019 and permits
+in 2022. The full bundled
+snapshot was rebuilt from the companion study's archived raw sources and matched
+all 756 decision rows and 11 value and provenance columns. The snapshot records
+observation months and source identifiers. The raw vintage archives underpin
+the availability dates, and individual intraday publication timestamps are absent.
+
+The historical sensitivity audit refits the same classifier on the original
+folds and measures how its results change with the input panel.
 
 | Inputs | Development AP₀ | 2005–2020 AP₀ | 2005–2020 ROC-AUC | Class-0 hits / 34 | False alarms | Cumulative ROI vs DCA |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -74,8 +156,8 @@ calendar.
 
 ## Investment results
 
-Each policy receives 100 at the next trading session after each signal. DCA
-buys immediately. The signal policy defers flagged contributions for 36 months
+In the historical hybrid experiment, each policy receives 100 at the next trading
+session after each signal. DCA buys immediately. The signal policy defers flagged contributions for 36 months
 and keeps existing holdings. Both portfolios use the same valuation date,
 2 January 2026. Fees are proportional to executed purchases with fractional
 shares and no terminal sale. The 2% cash scenario is hypothetical, with
@@ -131,11 +213,22 @@ ROI** versus DCA. [SPY fund documentation](https://www.ssga.com/us/en/intermedia
 Run from the repository root with the project dependencies installed.
 
 ```bash
+python -m scripts.run_reference_backtest
+python -m pytest
+```
+
+Each official run writes its results to a new folder under
+`models/backtest/reference/`. The manifest and CSVs identify the sources, folds, trades and
+portfolio histories. [Output inventory](../../README.md#run-the-lightgbm-reference-backtest)
+
+The historical sensitivity audit reads the committed hybrid predictions and
+prints its results to the terminal.
+
+```bash
 python -m scripts.audit_reference_robustness
 ```
 
-The command uses bundled prices, predictions and archived observations. To
-include the SPY sensitivity, save daily adjusted closes with US market dates.
+To include the historical SPY sensitivity, save daily adjusted closes with US market dates.
 The historical run used these dates and the report records the input SHA-256
 hashes. [Yahoo Finance SPY historical data](https://finance.yahoo.com/quote/SPY/history/)
 

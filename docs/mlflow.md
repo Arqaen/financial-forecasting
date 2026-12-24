@@ -1,29 +1,24 @@
-# MLflow experiment tracking
+# MLflow experiments
 
-Tracking is enabled by default for `models/run_pipeline.py` and `models/predictions.py`.
-Install the project dependencies, then run commands from the repository root:
+The [default pipeline](../README.md#run-the-default-pipeline) tracks setup 2567 in a parent run with four stages. The explain stage logs the HistGradientBoosting model using the scikit-learn flavor. Set `--no-mlflow` to run with local outputs only.
+
+The [reference backtest](../README.md#run-the-lightgbm-reference-backtest) saves its evaluation as local files. This page describes archived MLflow records and the separate model comparison studies.
+
+## Open existing local runs
+
+From the repository root with the project dependencies installed:
 
 ```bash
-python -m pip install -e ".[dev]"
-python models/run_pipeline.py --stage all --run-name baseline-h36
 python -m mlflow server --host 127.0.0.1 --port 5000 --backend-store-uri sqlite:///.mlflow/mlflow.db
 ```
 
-Open <http://127.0.0.1:5000> to compare runs. The default experiment is
-`financial-forecasting`. Metadata and the optional Model Registry use
-`.mlflow/mlflow.db`; model files and diagnostics use `.mlflow/artifacts/`.
-Both locations are resolved against the repository, regardless of the training
-command's working directory. Start the UI command above **from the repository root**.
-Cleaning `models/metrics/` does not delete previous experiments.
-Earlier runs are available in the `financial-forecasting-xgboost` experiment.
-To keep logging there, set `MLFLOW_EXPERIMENT_NAME` or pass
-`--experiment-name financial-forecasting-xgboost`.
+Open <http://127.0.0.1:5000>. The existing metadata store is `.mlflow/mlflow.db`, and model files and diagnostics are in `.mlflow/artifacts/`. Look for runs in the `financial-forecasting` or `financial-forecasting-xgboost` experiments.
 
-## What each run contains
+## Read historical runs
 
-Each invocation creates a parent run containing pipeline parameters, package versions,
+Each archived pipeline run has a parent record containing pipeline parameters, package versions,
 the actual feature list, dataset date range, row count, types and SHA-256 fingerprint.
-Only the requested stages create child runs:
+Child runs record the stages that ran:
 
 | Child run | Logged information |
 | --- | --- |
@@ -46,12 +41,6 @@ zero-based month steps; CSVs provide the calendar dates. The existing
 available. Capital contributions can differ between strategies. The simulations
 use the recorded closing prices and exclude fees, dividends and cash interest.
 
-Only files created or updated by a stage are uploaded, so `--no-clean` does not attach
-old figures from other stages. Undefined or infinite metrics are omitted. Exceptions
-propagate and mark the affected stage and parent run as `FAILED`.
-Full-dataset diagnostics in `explain` are in-sample; compare generalization using
-`walk-forward` and `rollout` instead.
-
 For the minority class 0, compare `AP_0` (average precision using `1 - proba_up`)
 and `recall_0` (recall using the saved predictions and their validation-selected
 thresholds). Both are higher-is-better. In walk-forward runs these summarize all
@@ -65,16 +54,9 @@ For the decisions themselves, compare pooled `F1_0`, `precision_0`,
 `detected_0` and `false_alarms_0`. A false alarm is a predicted 0 whose actual
 label is 1. Counts include all months, including folds with no actual zeros.
 
-Use `--threshold-class 0` or `1` to select which class's F1 determines the
-cutoff within each training window. The cutoff is on the score for class 1.
-Use `--class-zero-weight` to change the training weight of class 0 (class 1 has
-weight 1). Validation and test metrics use the observed class distribution.
-With `--model xgboost --random-search --tuning-objective AP_0`, walk-forward selects model
-parameters by class-0 average precision on temporal validation data. A
-single-class scoring block falls back to log loss. With tuning once, the
-first subsequent scoring block containing both classes can select by AP_0.
+## Class-0 policy comparison
 
-To reproduce the 36-month comparison, run `python -m scripts.compare_negative_policies`
+To reproduce the class-0 policy comparison, run `python -m scripts.compare_negative_policies`
 from the repository root and open the `class-zero-policies-h36` experiment.
 Compare `development.F1_0` through December 2001 with `evaluation.F1_0`,
 `evaluation.detected_0` and `evaluation.false_alarms_0` from January 2005
@@ -112,37 +94,6 @@ the model. XGBoost receives missing feature values directly.
 
 Each run saves its selected features and fit/validation dates in `folds/`,
 comparison checks, predictions, diagnostic figures and investment strategy results.
-The production preparation defaults continue to use complete cases until a
-configuration is chosen from the comparison.
-
-Tracking uses explicit logging rather than autologging. Temporal splits, purging,
-hyperparameter selection and training behavior remain controlled by the existing code.
-Calling the validation functions directly does not create runs; the orchestrator passes
-its tracker to them.
-
-## Configuration
-
-Copy `.env.example` to `.env` if desired. The pipeline reads the repository's `.env`
-without overriding existing environment variables. Explicit Python/CLI arguments take
-precedence over environment configuration.
-
-| Environment variable | CLI argument | Default |
-| --- | --- | --- |
-| `MLFLOW_ENABLED` | `--no-mlflow` disables tracking | `true` |
-| `MLFLOW_TRACKING_URI` | `--tracking-uri` | Repository-local SQLite |
-| `MLFLOW_EXPERIMENT_NAME` | `--experiment-name` | `financial-forecasting` |
-| `MLFLOW_RUN_NAME` | `--run-name` | Stage and horizon |
-| `MLFLOW_REGISTERED_MODEL_NAME` | `--registered-model-name` | Unset: save model without registry registration |
-
-```bash
-python models/run_pipeline.py --stage walk-forward --experiment-name horizon-comparison --horizon 12
-python models/run_pipeline.py --stage eda --no-mlflow
-python models/run_pipeline.py --stage explain --registered-model-name sp500-direction-lightgbm
-```
-
-Registration creates a version of the final model; it does not promote or deploy it.
-An unavailable configured tracking server fails the execution rather than silently
-discarding its tracking data. Use `--no-mlflow` to run without MLflow or its installation.
 
 ## Docker tracking server
 
@@ -150,7 +101,6 @@ The optional Compose profile starts MLflow independently of Kafka, Spark and Air
 
 ```bash
 docker compose --env-file .env -f docker/docker-compose.yml --profile mlflow up -d mlflow
-python models/run_pipeline.py --stage all --tracking-uri http://127.0.0.1:5000
 ```
 
 If no `.env` exists, copy `.env.example` first. The UI is available at
@@ -161,7 +111,7 @@ training at the store whose UI you intend to inspect.
 
 ## Load a registered model
 
-After training the default LightGBM model with `--registered-model-name sp500-direction-lightgbm`:
+To load an existing registered LightGBM model, use its name and version from the registry:
 
 ```python
 import mlflow
@@ -177,7 +127,7 @@ probabilities = model.predict_proba(X)[:, 1]
 The saved classifier consumes engineered features. Preprocessing is defined in
 `models/src/features.py`. For an unregistered model, copy its model URI from the
 `explain` run in the MLflow UI and pass it to `mlflow.lightgbm.load_model`.
-Use `mlflow.xgboost.load_model` for runs trained with `--model xgboost`.
+Use `mlflow.xgboost.load_model` for saved XGBoost models.
 
 See the official [LightGBM flavor API](https://mlflow.org/docs/latest/api_reference/python_api/mlflow.lightgbm.html)
 and [tracking server documentation](https://mlflow.org/docs/latest/self-hosting/architecture/tracking-server/).
