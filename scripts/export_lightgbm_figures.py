@@ -31,8 +31,8 @@ def fingerprint(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def save(name):
-    plt.savefig(OUT / name, dpi=170, bbox_inches="tight", facecolor="white")
+def save(path):
+    plt.savefig(path, dpi=170, bbox_inches="tight", facecolor="white")
     plt.close()
 
 
@@ -71,16 +71,16 @@ def portfolio_history(predictions, market):
     return history
 
 
-def main():
+def export_figures(model_dir, output_dir, *, update_gallery=False):
     plt.switch_backend("Agg")
     plt.rcParams.update({"font.size": 11, "axes.spines.top": False, "axes.spines.right": False})
-    predictions_path = DEFAULT_OUTPUT / "walk_forward_predictions.csv"
+    predictions_path = model_dir / "walk_forward_predictions.csv"
     frame = pd.read_csv(
         predictions_path, index_col="date", parse_dates=True, float_precision="round_trip"
     ).loc["2005":"2020"]
     assert frame.index.equals(pd.date_range("2005-01-31", "2020-12-31", freq="ME"))
     assert frame.alert.equals(frame.p0 > frame.threshold_p0)
-    report = json.loads((DEFAULT_OUTPUT / "verification.json").read_text())
+    report = json.loads((model_dir / "verification.json").read_text())
     market = market_inputs(36)
     scores = metrics(frame, market)
     for key, value in scores.items():
@@ -91,8 +91,8 @@ def main():
     np.testing.assert_allclose(history.dca_roi.iloc[-1], scores["dca_roi_pct"], rtol=1e-10)
     np.testing.assert_allclose(history.lightgbm_wealth.iloc[-1], scores["wealth"], rtol=1e-10)
 
-    metadata = json.loads((DEFAULT_OUTPUT / "model/metadata.json").read_text())
-    model_path = DEFAULT_OUTPUT / "model/model.txt"
+    metadata = json.loads((model_dir / "model/metadata.json").read_text())
+    model_path = model_dir / "model/model.txt"
     assert metadata["equity_risk_premium_formula"] == ERP_FORMULA
     assert fingerprint(model_path) == metadata["model_sha256"]
     assert fingerprint(ARCHIVED_FEATURES) == report["archived_features_sha256"]
@@ -114,7 +114,7 @@ def main():
         contributions.sum(axis=1), model.predict(X, raw_score=True), atol=1e-10
     )
 
-    OUT.mkdir(parents=True, exist_ok=True)
+    output_dir.mkdir(parents=True, exist_ok=True)
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.5), layout="constrained")
     fpr, tpr, _ = roc_curve(negative, frame.p0)
     precision, recall, _ = precision_recall_curve(negative, frame.p0)
@@ -140,7 +140,7 @@ def main():
         f"{MODEL_TITLE} · 36 months · 1:1 oversampling\nOut-of-sample evaluation: 2005–2020 (192 months)",
         fontsize=14,
     )
-    save("roc_pr_class0.png")
+    save(output_dir / "roc_pr_class0.png")
 
     fig, ax = plt.subplots(figsize=(12, 4.8), layout="constrained")
     for date in frame.index[negative]:
@@ -167,7 +167,7 @@ def main():
     )
     ax.legend(loc="upper center", ncol=2, fontsize=9)
     ax.grid(axis="y", alpha=0.15)
-    save("classification.png")
+    save(output_dir / "classification.png")
 
     timeline = pd.DataFrame(
         {
@@ -180,7 +180,7 @@ def main():
     )
     plot_classification_timeline(
         timeline,
-        out_path=OUT / "walk_forward_classification.png",
+        out_path=output_dir / "walk_forward_classification.png",
         title=f"{MODEL_TITLE} · walk-forward 2005–2020 · 36-month target · 1:1 oversampling",
     )
 
@@ -208,9 +208,9 @@ def main():
         ylabel="Actual 36-month return",
         title=f"{MODEL_TITLE} · confusion matrix, 2005–2020\nClass-0 F1 = {scores['F1_0']:.3f} · 192 OOS months",
     )
-    save("confusion_matrix.png")
+    save(output_dir / "confusion_matrix.png")
 
-    history.to_csv(OUT / "roi_history.csv", index_label="date")
+    history.to_csv(output_dir / "roi_history.csv", index_label="date")
     fig, ax = plt.subplots(figsize=(12, 5), layout="constrained")
     ax.plot(
         history.index,
@@ -243,7 +243,7 @@ def main():
         ha="center",
         fontsize=10,
     )
-    save("investment_strategies.png")
+    save(output_dir / "investment_strategies.png")
 
     np.random.seed(42)
     shap.summary_plot(contributions[:, :-1], X, show=False, plot_size=(10, 5.5))
@@ -253,7 +253,7 @@ def main():
         pad=22,
     )
     plt.xlabel("SHAP contribution to class-1 log-odds")
-    save("shap_summary_cls.png")
+    save(output_dir / "shap_summary_cls.png")
     shap.plots.waterfall(
         shap.Explanation(
             values=contributions[-1, :-1],
@@ -268,10 +268,18 @@ def main():
         fontsize=11,
         y=1.08,
     )
-    save("shap_last_prediction_cls.png")
+    save(output_dir / "shap_last_prediction_cls.png")
 
+    if update_gallery:
+        update_source_ledger(
+            output_dir, predictions_path, model_path, metadata, training_hash, scores
+        )
+    print(f"Exported verified LightGBM figures to {output_dir}")
+
+
+def update_source_ledger(output_dir, predictions_path, model_path, metadata, training_hash, scores):
     images = []
-    for path in sorted(OUT.glob("*.png")):
+    for path in sorted(output_dir.glob("*.png")):
         with Image.open(path) as img:
             images.append(
                 {
@@ -296,15 +304,14 @@ def main():
             "model_sha256": fingerprint(model_path),
             "training_sha256": training_hash,
             "test_metrics": scores,
-            "roi_history_sha256": fingerprint(OUT / "roi_history.csv"),
+            "roi_history_sha256": fingerprint(output_dir / "roi_history.csv"),
             "figures": images,
         }
     ]
     ledger_path.write_text(
         json.dumps(ledger, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
     )
-    print(f"Exported {len(images)} verified LightGBM figures to {OUT}")
 
 
 if __name__ == "__main__":
-    main()
+    export_figures(DEFAULT_OUTPUT, OUT, update_gallery=True)

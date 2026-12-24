@@ -118,8 +118,8 @@ def panel_sensitivity(archive, reference, payoff):
     return results
 
 
-def audit(spy_csv=None):
-    prediction_path = DEFAULT_OUTPUT / "walk_forward_predictions.csv"
+def audit(spy_csv=None, *, model_dir=DEFAULT_OUTPUT):
+    prediction_path = model_dir / "walk_forward_predictions.csv"
     price_path = DATA_DIR / "sp500.csv"
     predictions = pd.read_csv(prediction_path, index_col="date", parse_dates=True)
     test = predictions.loc[TEST_DATES]
