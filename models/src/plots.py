@@ -368,7 +368,8 @@ def plot_calibration_curve_wf(
     ax.set_xlim(0.0, 1.0)
     ax.set_ylim(0.0, 1.0)
     ax.grid(True, alpha=0.25)
-    ax.legend(loc="upper left")
+    if len(np.unique(y_true)) > 1:
+        ax.legend(loc="upper left")
     fig.tight_layout()
     out_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out_path, dpi=160)
@@ -398,8 +399,10 @@ def plot_proba_hist_by_class(
     p1 = y_proba[(y_true == 1).to_numpy()]
 
     fig, ax = plt.subplots(figsize=(8.5, 4.8))
-    ax.hist(p0, bins=bins, density=True, alpha=0.45, color="tab:blue", label="Real=0")
-    ax.hist(p1, bins=bins, density=True, alpha=0.45, color="tab:orange", label="Real=1")
+    if len(p0):
+        ax.hist(p0, bins=bins, density=True, alpha=0.45, color="tab:blue", label="Real=0")
+    if len(p1):
+        ax.hist(p1, bins=bins, density=True, alpha=0.45, color="tab:orange", label="Real=1")
 
     if kde:
         grid = np.linspace(0.0, 1.0, 300)

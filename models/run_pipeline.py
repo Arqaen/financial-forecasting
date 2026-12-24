@@ -11,12 +11,13 @@ from dotenv import load_dotenv
 _CURRENT_DIR = Path(__file__).resolve().parent
 if str(_CURRENT_DIR) not in sys.path:
     sys.path.insert(0, str(_CURRENT_DIR))
+if str(_CURRENT_DIR.parent) not in sys.path:
+    sys.path.insert(0, str(_CURRENT_DIR.parent))
 
 from src.config import (
     CLASS_ZERO_WEIGHT,
     DEFAULT_FEATURES,
     DEFAULT_HORIZON,
-    DEFAULT_MODEL,
     DO_RANDOM_SEARCH,
     FECHA_INICIO,
     FECHA_OBJETIVO,
@@ -24,6 +25,9 @@ from src.config import (
     MIN_HISTORY_RATIO,
     OVERSAMPLE_CLASS_ZERO,
     OVERSAMPLING_SEED,
+    PIPELINE_DEFAULT_HORIZON,
+    PIPELINE_DEFAULT_MODEL,
+    PIPELINE_DEFAULT_OVERSAMPLING,
     THRESHOLD_CLASS,
     TUNING_OBJECTIVE,
 )
@@ -83,9 +87,9 @@ def run_eda_stage(
 
 def run_pipeline(
     stage: str = "all",
-    horizon: int = DEFAULT_HORIZON,
-    start_date: str = FECHA_INICIO,
-    end_date: str = FECHA_OBJETIVO,
+    horizon: Optional[int] = None,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
     min_history: float = MIN_HISTORY_RATIO,
     features: Optional[List[str]] = None,
     do_random_search: bool = DO_RANDOM_SEARCH,
@@ -99,8 +103,9 @@ def run_pipeline(
     threshold_class: int = THRESHOLD_CLASS,
     class_zero_weight: float = CLASS_ZERO_WEIGHT,
     tuning_objective: str = TUNING_OBJECTIVE,
-    oversampling: bool = OVERSAMPLE_CLASS_ZERO,
-    model_name: str = DEFAULT_MODEL,
+    oversampling: Optional[bool] = None,
+    model_name: str = PIPELINE_DEFAULT_MODEL,
+    publish_figures: bool = False,
 ) -> None:
     """Run specified or all stages of the financial machine learning pipeline.
 
@@ -110,9 +115,9 @@ def run_pipeline(
         start_date: Start date string (YYYY-MM-DD).
         end_date: End date string (YYYY-MM-DD).
         min_history: Minimum valid historical ratio for features.
-        features: Optional list of predictive features (defaults to config.DEFAULT_FEATURES).
+        features: Optional list for the generic LightGBM and XGBoost pipelines.
         do_random_search: Whether to execute random search hyperparameter tuning.
-        clean_metrics: Whether to clear existing output artifacts directory before execution.
+        clean_metrics: Clear the generic pipeline output before execution.
         out_dir: Custom directory for metrics output.
         use_mlflow: Enable tracking (defaults to MLFLOW_ENABLED, or True).
         tracking_uri: MLflow store/server URI (defaults to repository-local SQLite).
@@ -123,6 +128,7 @@ def run_pipeline(
         class_zero_weight: Training sample weight for observations labeled 0.
         tuning_objective: Scoring metric when random search is enabled.
         oversampling: Balance the fit block by resampling class 0 with replacement.
+        publish_figures: Copy the complete setup 2567 gallery into docs/images.
     """
     load_dotenv(_CURRENT_DIR.parent / ".env", override=False)
     if stage not in ("all", "eda", "walk-forward", "rollout", "explain"):
@@ -130,7 +136,7 @@ def run_pipeline(
     model_parameters(model_name)
     if do_random_search and model_name != "xgboost":
         raise ValueError(
-            "Use --model xgboost with --random-search; LightGBM uses the selected fixed parameters."
+            "Use --model xgboost with --random-search; the selected setups use fixed parameters."
         )
     tracker = ExperimentTracker(
         enabled=use_mlflow,
@@ -139,6 +145,57 @@ def run_pipeline(
         run_name=run_name,
         registered_model_name=registered_model_name,
     )
+    if model_name == PIPELINE_DEFAULT_MODEL:
+        from models.src import setup_2567
+
+        horizon = PIPELINE_DEFAULT_HORIZON if horizon is None else horizon
+        oversampling = PIPELINE_DEFAULT_OVERSAMPLING if oversampling is None else oversampling
+        start_date = start_date or setup_2567.TRAIN_START
+        end_date = end_date or setup_2567.LAST_SIGNAL
+        if (
+            horizon != PIPELINE_DEFAULT_HORIZON
+            or oversampling
+            or start_date != setup_2567.TRAIN_START
+            or end_date != setup_2567.LAST_SIGNAL
+            or features is not None
+            or class_zero_weight != 1.0
+            or min_history != MIN_HISTORY_RATIO
+            or threshold_class != THRESHOLD_CLASS
+            or tuning_objective != TUNING_OBJECTIVE
+        ):
+            raise ValueError(
+                "Setup 2567 fixes the 48-month horizon, 1962–2020 calendar, selected8 policy, "
+                "natural probability cutoff, and no oversampling. Use an explicit legacy model "
+                "for the generic pipeline options."
+            )
+        if publish_figures and stage != "all":
+            raise ValueError("--publish-figures requires --stage all.")
+        destination = out_dir or setup_2567.OUTPUT
+        with tracker.run(
+            {
+                "setup_id": setup_2567.SETUP_ID,
+                "stage": stage,
+                "model": model_name,
+                "horizon": horizon,
+                "start_date": start_date,
+                "end_date": end_date,
+                "features": setup_2567.FEATURE_POLICY,
+                "oversampling": oversampling,
+                "risk_threshold": setup_2567.RISK_THRESHOLD,
+                "trend_months": 10,
+            }
+        ):
+            setup_2567.run_setup(load_raw_dataset(), destination, stage, tracker)
+        if publish_figures:
+            setup_2567.publish_figures(destination)
+        print(f"Setup 2567 complete. Artifacts saved in {destination.resolve()}")
+        return
+    if publish_figures:
+        raise ValueError("--publish-figures is available for setup 2567.")
+    horizon = DEFAULT_HORIZON if horizon is None else horizon
+    start_date = start_date or FECHA_INICIO
+    end_date = end_date or FECHA_OBJETIVO
+    oversampling = OVERSAMPLE_CLASS_ZERO if oversampling is None else oversampling
     with tracker.run(
         {
             "stage": stage,
@@ -301,7 +358,15 @@ def parse_args() -> argparse.Namespace:
         description="Financial ML Research & Quantitative Prediction Engine",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
-    parser.add_argument("--model", choices=["lightgbm", "xgboost"], default=DEFAULT_MODEL)
+    parser.add_argument(
+        "--model",
+        choices=["hist_gb", "lightgbm", "xgboost"],
+        default=PIPELINE_DEFAULT_MODEL,
+        help="Default hist_gb reproduces setup 2567; use lightgbm or xgboost for legacy experiments",
+    )
+    parser.add_argument(
+        "--publish-figures", action="store_true", help="Refresh the setup 2567 README gallery"
+    )
     parser.add_argument(
         "--out-dir", type=Path, help="Directory for metrics and the native fitted model"
     )
@@ -315,19 +380,19 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--horizon",
         type=int,
-        default=DEFAULT_HORIZON,
+        default=None,
         help="Target prediction horizon in months",
     )
     parser.add_argument(
         "--start-date",
         type=str,
-        default=FECHA_INICIO,
+        default=None,
         help="Start date for analysis (YYYY-MM-DD)",
     )
     parser.add_argument(
         "--end-date",
         type=str,
-        default=FECHA_OBJETIVO,
+        default=None,
         help="End date for analysis (YYYY-MM-DD)",
     )
     parser.add_argument(
@@ -352,7 +417,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--oversampling",
         action=argparse.BooleanOptionalAction,
-        default=OVERSAMPLE_CLASS_ZERO,
+        default=None,
         help="Balance class 0 to 1:1 by random oversampling within each fit block",
     )
     parser.add_argument(
@@ -409,4 +474,5 @@ if __name__ == "__main__":
         class_zero_weight=args.class_zero_weight,
         tuning_objective=args.tuning_objective,
         oversampling=args.oversampling,
+        publish_figures=args.publish_figures,
     )
