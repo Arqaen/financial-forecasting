@@ -134,8 +134,12 @@ def train_final_model_and_explain(
             else explainer.expected_value
         )
     else:
-        shap_values_pos = shap_values
-        expected_value = explainer.expected_value
+        # HistGradientBoosting exposes a single raw log-odds output.
+        shap_values_pos = np.asarray(shap_values)
+        expected_value = np.asarray(explainer.expected_value).reshape(-1)[0]
+        if shap_values_pos.ndim == 3:
+            shap_values_pos = shap_values_pos[:, :, 1]
+            expected_value = np.asarray(explainer.expected_value).reshape(-1)[-1]
 
     # 1. SHAP Beeswarm Summary Plot
     plt.figure()
@@ -169,11 +173,13 @@ def train_final_model_and_explain(
         plt.close()
 
     # 4. SHAP Waterfall Decomposition for Latest Observation
-    shap_values_last = explainer.shap_values(last_X)
-    if isinstance(shap_values_last, list) and len(shap_values_last) == 2:
-        shap_values_last_pos = shap_values_last[1][0]
-    else:
-        shap_values_last_pos = shap_values_last[0]
+    shap_values_last_pos = shap_values_pos[-1]
+    if model_name == "hist_gb":
+        np.testing.assert_allclose(
+            shap_values_pos.sum(axis=1) + expected_value,
+            final_model.decision_function(X),
+            atol=1e-8,
+        )
 
     plt.figure()
     shap.plots.waterfall(

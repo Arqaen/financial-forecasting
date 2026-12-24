@@ -6,6 +6,7 @@ import os
 import time
 from contextlib import contextmanager
 from importlib.metadata import version
+from inspect import signature
 from pathlib import Path
 from typing import Any, Dict, Iterator, Optional
 
@@ -231,21 +232,32 @@ class ExperimentTracker:
         if self._mlflow is None:
             return
         import mlflow.lightgbm
+        import mlflow.sklearn
         import mlflow.xgboost
         from lightgbm import LGBMClassifier
         from mlflow.models import infer_signature
+        from sklearn.ensemble import HistGradientBoostingClassifier
 
         self.log_params(model.get_params())
-        family = "lightgbm" if isinstance(model, LGBMClassifier) else "xgboost"
-        flavor = mlflow.lightgbm if family == "lightgbm" else mlflow.xgboost
+        options = {}
+        if isinstance(model, HistGradientBoostingClassifier):
+            flavor = mlflow.sklearn
+            packages = ("scikit-learn", "joblib", "numpy", "pandas", "scipy")
+            # Only trust the tree type produced by our own fitted HistGB model.
+            if "skops_trusted_types" in signature(flavor.log_model).parameters:
+                options["skops_trusted_types"] = [
+                    "sklearn.ensemble._hist_gradient_boosting.predictor.TreePredictor"
+                ]
+        else:
+            family = "lightgbm" if isinstance(model, LGBMClassifier) else "xgboost"
+            flavor = mlflow.lightgbm if family == "lightgbm" else mlflow.xgboost
+            packages = (family, "scikit-learn", "numpy", "pandas", "scipy")
         flavor.log_model(
             model,
             name="model",
             input_example=example,
             signature=infer_signature(example, model.predict(example)),
             registered_model_name=self.registered_model_name,
-            pip_requirements=[
-                f"{name}=={version(name)}"
-                for name in (family, "scikit-learn", "numpy", "pandas", "scipy")
-            ],
+            pip_requirements=[f"{name}=={version(name)}" for name in packages],
+            **options,
         )

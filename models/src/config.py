@@ -41,6 +41,20 @@ SIGNAL_MULTIPLIER: float = 2.0
 # Model Hyperparameters (XGBoost)
 # ==========================================
 DEFAULT_MODEL: str = "lightgbm"
+# The historical grid/reference scripts still use the LightGBM defaults above.
+# The primary pipeline uses the fixed Atlas setup 2567.
+PIPELINE_DEFAULT_MODEL = "hist_gb"
+PIPELINE_DEFAULT_HORIZON = 48
+PIPELINE_DEFAULT_OVERSAMPLING = False
+HIST_GB_PARAMS: Dict = {
+    "learning_rate": 0.05,
+    "max_iter": 100,
+    "max_leaf_nodes": 7,
+    "min_samples_leaf": 15,
+    "l2_regularization": 1.0,
+    "early_stopping": False,
+    "random_state": 42,
+}
 # Selected on development AP_0 in the multi-horizon study; binary logistic loss.
 LIGHTGBM_PARAMS: Dict = {
     "objective": "binary",

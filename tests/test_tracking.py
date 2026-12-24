@@ -235,6 +235,7 @@ def test_pipeline_dispatch_and_predictions(store, tmp_path, monkeypatch):
     monkeypatch.setattr(pipeline, "run_walk_forward_evaluation", evaluate)
     pipeline.run_pipeline(
         stage="walk-forward",
+        model_name="lightgbm",
         threshold_class=0,
         class_zero_weight=2.0,
         tuning_objective="AP_0",

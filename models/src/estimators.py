@@ -7,7 +7,9 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 import pandas as pd
+from joblib import dump
 from lightgbm import LGBMClassifier
+from sklearn.ensemble import HistGradientBoostingClassifier
 from xgboost import XGBClassifier
 
 from .config import (
@@ -15,6 +17,7 @@ from .config import (
     ERP_FORMULA,
     FINAL_FIXED_PARAMS,
     FIXED_PARAMS_BASE,
+    HIST_GB_PARAMS,
     HISTORICAL_ERP_FORMULA,
     LIGHTGBM_PARAMS,
     MANUAL_PARAMS_BASE,
@@ -26,6 +29,8 @@ def model_parameters(
 ) -> Dict:
     if model_name == "lightgbm":
         params = dict(LIGHTGBM_PARAMS)
+    elif model_name == "hist_gb":
+        params = dict(HIST_GB_PARAMS)
     elif model_name == "xgboost":
         params = {**(FINAL_FIXED_PARAMS if final else FIXED_PARAMS_BASE), **MANUAL_PARAMS_BASE}
     else:
@@ -38,6 +43,8 @@ def build_classifier(model_name: str = DEFAULT_MODEL, **params: Any) -> Any:
         return LGBMClassifier(**params)
     if model_name == "xgboost":
         return XGBClassifier(**params)
+    if model_name == "hist_gb":
+        return HistGradientBoostingClassifier(**params)
     raise ValueError(f"Unknown model: {model_name}")
 
 
@@ -55,15 +62,22 @@ def save_fitted_model(
     """Export a native model and its input contract, independent of MLflow."""
     directory = output_dir / "model"
     directory.mkdir(parents=True, exist_ok=True)
-    family = "lightgbm" if isinstance(model, LGBMClassifier) else "xgboost"
-    path = directory / ("model.txt" if family == "lightgbm" else "model.ubj")
-    if family == "lightgbm":
+    if isinstance(model, HistGradientBoostingClassifier):
+        family = "hist_gb"
+        library = "scikit-learn"
+        path = directory / "model.joblib"
+        dump(model, path)
+    elif isinstance(model, LGBMClassifier):
+        family = library = "lightgbm"
+        path = directory / "model.txt"
         model.booster_.save_model(str(path))
     else:
+        family = library = "xgboost"
+        path = directory / "model.ubj"
         model.save_model(path)
     metadata = {
         "model": family,
-        "library_version": version(family),
+        "library_version": version(library),
         "horizon_months": horizon,
         "features": list(X.columns),
         "classes": model.classes_.tolist(),
