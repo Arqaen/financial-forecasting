@@ -30,7 +30,7 @@ The evaluation covers 1982–2022. The command loads the bundled S&P 500 closes 
 
 Each January starts a new expanding LightGBM fold with a threshold selected by class-1 F1. All labels used for fitting and threshold selection mature before the fold begins. Class 0 represents a non-positive price return at 36 months. Both portfolios receive 100 per month, use next-session execution and are valued on 2 January 2026. LightGBM delays each flagged purchase by 36 months.
 
-Each invocation creates a new folder under `models/backtest/reference/` with the comparison, fold and prediction CSVs, daily portfolio histories and input manifest. The archived 1962–2020 hybrid refit supports the historical SHAP figures. [Output inventory](../README.md#run-the-lightgbm-reference-backtest) · [Robustness audit](../docs/experiments/reference-robustness.md) · [Historical figure gallery](../docs/images/README.md)
+Each invocation creates a new folder under `models/backtest/reference/` with the comparison, fold and prediction CSVs, daily portfolio histories and input manifest. The archived 1962–2020 hybrid refit supports the historical SHAP figures. [Output inventory](../docs/experiments/reference-robustness.md#reproduce) · [Robustness audit](../docs/experiments/reference-robustness.md) · [Historical figure gallery](../docs/images/README.md)
 
 ## Data acquisition and updates (`get_data.py`)
 

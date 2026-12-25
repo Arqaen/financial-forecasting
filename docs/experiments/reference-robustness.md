@@ -219,7 +219,7 @@ python -m pytest
 
 Each official run writes its results to a new folder under
 `models/backtest/reference/`. The manifest and CSVs identify the sources, folds, trades and
-portfolio histories. [Output inventory](../../README.md#run-the-lightgbm-reference-backtest)
+portfolio histories. [Output inventory](../../models/README.md#run-the-reference-backtest)
 
 The historical sensitivity audit reads the committed hybrid predictions and
 prints its results to the terminal.

@@ -2,7 +2,7 @@
 
 The [default pipeline](../README.md#run-the-default-pipeline) tracks setup 2567 in a parent run with four stages. The explain stage logs the HistGradientBoosting model using the scikit-learn flavor. Set `--no-mlflow` to run with local outputs only.
 
-The [reference backtest](../README.md#run-the-lightgbm-reference-backtest) saves its evaluation as local files. This page describes archived MLflow records and the separate model comparison studies.
+The [reference backtest](../models/README.md#run-the-reference-backtest) saves its evaluation as local files. This page describes archived MLflow records and the separate model comparison studies.
 
 ## Open existing local runs
 

@@ -27,7 +27,6 @@ With 100 units contributed each month from 1962 through 2020, the strategy earne
   - [Model Configuration & Double Signal](#model-configuration--double-signal)
   - [Evaluation Metrics](#evaluation-metrics)
   - [How setup 2567 was selected](#how-setup-2567-was-selected)
-  - [Earlier model and strategy experiments](#earlier-model-and-strategy-experiments)
   - [Explainable AI (XAI) via Tree SHAP](#explainable-ai-xai-via-tree-shap)
 - [Quantitative Strategy Simulation & Benchmarking](#quantitative-strategy-simulation--benchmarking)
 - [Optional data engineering proof of concept](#data-engineering-proof-of-concept-poc)
@@ -90,11 +89,10 @@ The repository includes monthly and quarterly macroeconomic, monetary, credit an
 
 A critical failure mode in academic and financial machine learning is **lookahead bias** (*data leakage*): training models with economic data timestamped on reference dates rather than when the data was actually published to market participants.
 
-Setup 2567 applies publication lags and uses archived observations where available for credit, unemployment, money supply and permits. The hybrid panel also contains revised data. The separate archived LightGBM study uses only release-dated inputs.
+Setup 2567 applies publication lags and uses archived observations where available for credit, unemployment, money supply and permits. The hybrid panel also contains revised data.
 
 - **Quarterly GDP (`GDPC1`):** Shifted by $+3$ months (quarterly reporting and revision delay).
 - **Monthly Indicators (`UNRATE`, `PERMIT`, `M2SL`, `HOUST`, `TOTALSA`, `WALCL`, `CORESTICKM159SFRBATL`):** Shifted by $+1$ month.
-- **Archived LightGBM input coverage.** The archived LightGBM backtest leaves archive gaps missing. The historical P/E series lacks documented release dates, so equity risk premium (ERP) is excluded. [Coverage by feature and period](docs/experiments/reference-robustness.md#point-in-time-inputs)
 
 ---
 
@@ -236,59 +234,6 @@ Setup 2567 also had higher class-0 precision than 2624 (54.17% versus 39.47%). S
 
 The calendars overlap and the selection used both histories. The stability test covers only adjacent hyperparameters. Shortening the forecast horizon from 48 to 36 months while keeping the other settings of 2567 produced setup 2075, which lagged DCA on both calendars. Independent confirmation requires a reserved period or prospective evaluation with data available at each decision date.
 
-### Earlier model and strategy experiments
-
-The historical [LightGBM reference backtest](#run-the-lightgbm-reference-backtest) uses a 36-month target and random oversampling of class 0 to 1:1. It uses binary logistic loss, 100 trees, three leaves, learning rate 0.025, minimum 15 samples per leaf and L2 regularization 1.0. The seed is 42. Oversampling is confined to the fitting block. The threshold maximizes class-1 F1 on historical validation in each fold.
-
-The archived LightGBM candidates are `credit_spread`, `unemp_change_12m`, `m2_yoy` and `permit_yoy`. Each enters when its purged fitting block contains at least 60 archived observations with variation. The first fold uses unemployment alone. ERP was the fifth feature in the historical hybrid model. [First eligible folds and source coverage](docs/experiments/reference-robustness.md#point-in-time-inputs)
-
-**What was tested.** We compared XGBoost, regularized logistic regression, Random Forest, Extra Trees, HistGradientBoosting and LightGBM, plus validation-selected probability ensembles. The grid covered 6-, 12-, 24-, 36-, 48- and 60-month targets, with and without oversampling, using the original variables, a broad feature pool and up to eight variables selected within each fitting window. There were 1,476 individual configurations and 72 ensemble/selector results. Hyperparameters were selected by development AP₀ (1982–1999), then evaluated on the common 2005–2020 test calendar with temporal purging and mature labels.
-
-| Metric | Historical hybrid LightGBM, corrected ERP |
-| --- | ---: |
-| Development AP₀ / class-0 prevalence, 1982–1999 | 0.061 / 0.079 |
-| Test AP₀ / ROC-AUC, 2005–2020 | 0.765 / 0.949 |
-| Test class-0 precision / recall / F1 | 0.571 / 0.471 / 0.516 |
-| Test unfavourable months detected / total | 16 / 34 |
-| Test false alarms | 12 |
-| Annualized test strategy XIRR / DCA XIRR | 11.20% / 10.98% |
-| Cumulative test strategy ROI / DCA ROI | 345.28% / 332.01% |
-
-The backtest uses equal monthly contributions, purchases at the next trading session's close, and a 36-month delay for contributions flagged as risky. Deferred cash earns 0% and all holdings are valued on 2 January 2026. The price-index reference excludes dividends, fees and taxes. XIRR annualizes return using each contribution's date and amount.
-
-LightGBM with five features and 1:1 oversampling led the 36-month development comparison. HistGradientBoosting without oversampling had the highest retrospective ROI (354.87%). The grid used inconsistent units for ERP. The table above reports the historical hybrid configuration after refitting with consistent units. [Original grid](docs/experiments/multihorizon-grid/results.md) · [Methodology](docs/experiments/multihorizon-grid/methodology.md) · [Hybrid LightGBM metrics](models/artifacts/selected_lightgbm_erp_corrected/verification.json)
-
-In the historical 2005–2020 sensitivity audit, the hybrid result of **+13.27 pp** cumulative ROI versus DCA fell to **−3.27 pp** when ERP was removed and to **−4.45 pp** with archived observations alone. The archived 1982–2022 backtest uses the archived panel. Settings were selected using historical research, including observations within the evaluation period, and oversampled probabilities are uncalibrated. [Robustness audit and prospective validation protocol](docs/experiments/reference-robustness.md)
-
-**Strategy follow-up.** The later [classification/regression strategy study](docs/experiments/signal-strategies/results.md) does not support replacing this research reference with regression, or replacing DCA with a validated trading system. The best development-selected regression policy underperformed DCA in evaluation; the largest regression evaluation ROI came from a retrospectively chosen policy with just two alerts.
-
-#### Run the LightGBM reference backtest
-
-```bash
-python -m scripts.run_reference_backtest
-```
-
-Run from the repository root with the bundled `models/data/sp500.csv` and `models/reference/archived_features.csv`. The data downloader's SPY option writes ETF prices under `sp500.csv`, so keep the bundled index snapshot for reproduction.
-
-The backtest evaluates all 492 signals from January 1982 through December 2022, with an expanding history starting in 1962 and a fresh fit every January. Both portfolios start from zero and are valued at the close on 2 January 2026. The historical 2005–2020 comparison documents the calendar of the earlier multi-horizon study. [Calendar and leakage audit](docs/experiments/reference-robustness.md#why-the-reference-uses-20052020)
-
-| Signal period | Strategy | Contributed | Final wealth | Cumulative ROI | XIRR | Max drawdown |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| 1982–2022 | DCA | 49,200 | 611,109.68 | 1,142.09% | 9.07% | −56.78% |
-| 1982–2022 | LightGBM | 49,200 | 560,286.17 | 1,038.79% | 8.79% | −56.78% |
-
-Each invocation creates a fresh run folder under `models/backtest/reference/`. Use `--out-dir <directory>` to change the parent directory. A completed run contains a manifest.
-
-| Output | Contents |
-| --- | --- |
-| `comparison.csv` | Paired capital, final wealth, ROI, XIRR and flow-adjusted maximum drawdown |
-| `manifest.json` | Periods, model parameters, input hashes and library versions |
-| `1982-2022/walk_forward_predictions.csv` | Monthly scores, alerts, label maturities and execution dates |
-| `1982-2022/fold_audit.csv` and `1982-2022/classification.json` | Annual feature and label cutoffs, and predictive metrics |
-| `1982-2022/dca_daily.csv` and `1982-2022/lightgbm_daily.csv` | Daily wealth, cash, contributions and drawdown |
-
----
-
 ### Explainable AI (XAI) via Tree SHAP
 
 The final HistGB refit uses all labeled months from 1962 through 2020. Tree SHAP explains its class-1 log-odds. The pipeline checks that the baseline plus all feature contributions reproduces the model's raw output for every training row.
@@ -315,25 +260,6 @@ The index comparison excludes dividends and fees. Adjusted SPY approximates rein
 ![SPY portfolio comparison with transaction costs](docs/images/setup_2567/investment_1995-2020.png)
 
 The double signal triggered four exits in the long simulation. The only SPY exit ran from 2 March to 1 April 2020, when adjusted SPY fell 19.89%. Removing that exit leaves the strategy tied with DCA in the SPY comparison. All nine months with both conditions met eventually had positive 48-month returns. [Portfolio results](docs/images/setup_2567/comparison.csv) · [Exit-by-exit sensitivity](docs/images/setup_2567/episodes.csv)
-
-### Classification versus regression: alternative strategies
-
-This follow-up uses the original study's feature definitions and 36-month target. It compares two LightGBM classifiers and 24 regressors (L1/L2 losses, with/without negative-return oversampling), two alert rules and 13 policies: delayed/partial purchases, waiting for a favorable signal, holding cash and rebalancing the entire portfolio. Including DCA, the table contains **677 comparisons**. Selection uses development signals from 1982–1999, valued by the end of 2004; evaluation signals remain 2005–2020, valued on 2 January 2026.
-
-| Policy | Development advantage vs DCA | Evaluation ROI | Evaluation advantage vs DCA |
-| --- | ---: | ---: | ---: |
-| DCA | 0.00 pp | 332.01% | 0.00 pp |
-| Existing classifier, delay flagged purchases 36 months | -30.78 pp | 351.58% | +19.57 pp |
-| Regression selected on development, wait for favorable signal up to 36 months | +1.12 pp | 329.63% | -2.38 pp |
-| Regression retrospective maximum, switch entire portfolio equity/cash | -35.41 pp | 360.78% | +28.77 pp |
-
-**Decision:** retain the classifier as the research reference and DCA as the operational baseline in this comparison. Regression's 360.78% is a retrospective maximum, not a validated improvement: it failed in development and its evaluation advantage comes from two alerts in March–April 2012. The existing classifier's economic improvement is also concentrated in 2005–2008; starting contributions in 2009 gives -4.38 pp versus DCA. The study retained its original model.
-
-The [results and policy table](docs/experiments/signal-strategies/results.md), [all combinations](docs/experiments/signal-strategies/all_combinations.csv) and [methodology](docs/experiments/signal-strategies/methodology.md) include XIRR, flow-adjusted drawdown, predictive metrics, costs and cohort checks. Reproduce with `python -m scripts.compare_signal_strategies`.
-
-**Purchase sizing by class/probability.** A further [106 comparisons](docs/experiments/contribution-rules/results.md) test 1x/2x/3x class-based purchases, proportional probabilities and confidence bands. With the same 100/month saving budget, buying up to 200 on class 1 and zero on class 0, funded only from accumulated cash, reaches **348.02% ROI** versus DCA's 332.01%. It remains below the 36-month-delay reference's 351.58% and loses to DCA in development. With variable contributions, multiplying every purchase by 2 doubles capital and wealth but leaves ROI unchanged. A probability-threshold rule reaches 356.84% on its actual variable contributions, but only 247.83% under equal monthly funding with unused cash included. The study retained the historical benchmark. Reproduce with `python -m scripts.compare_contribution_rules`.
-
----
 
 ## Data Engineering Proof of Concept (PoC)
 
@@ -415,7 +341,7 @@ Separating the research engine from the distributed lakehouse allows:
 
 ```text
 .
-├── docs/images/                      # Setup 2567 figures and historical archive
+├── docs/images/                      # Setup 2567 figures
 ├── models/                           # 🧠 PRIMARY ANALYTICAL & ML ENGINE
 │   ├── src/                          # Core modular package
 │   │   ├── config.py                 # Hyperparameters, horizons, feature lists & paths
@@ -426,14 +352,9 @@ Separating the research engine from the distributed lakehouse allows:
 │   │   └── plots.py                  # Diagnostic plotting utilities
 │   │
 │   ├── data/                         # Bundled market & macroeconomic data files
-│   ├── reference/                    # Archived feature snapshot
-│   ├── backtest/reference/           # Local reference backtest outputs
 │   ├── run_pipeline.py               # Default research pipeline
 │   ├── get_data.py                   # Macroeconomic & financial data acquisition utility
 │   └── README.md                     # Detailed ML engine technical documentation
-│
-├── scripts/
-│   └── run_reference_backtest.py     # Historical LightGBM versus DCA backtest
 │
 ├── tests/                            # 🧪 Automated Unit & Integration Tests
 │   ├── test_config.py                # Path resolution and parameter tests
@@ -574,7 +495,7 @@ docker compose -f docker/docker-compose.yml down
 
 ## Research Artifacts & Diagnostic Outputs
 
-The [setup 2567 gallery](docs/images/setup_2567/README.md) contains the exploratory plots, annual forecasts, final ten-year review, portfolio comparisons and SHAP explanations. The [historical LightGBM gallery](docs/images/README.md) covers the earlier 36-month experiment.
+The [setup 2567 gallery](docs/images/setup_2567/README.md) contains the exploratory plots, annual forecasts, final ten-year review, portfolio comparisons and SHAP explanations.
 
 ---
 

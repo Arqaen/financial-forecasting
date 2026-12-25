@@ -2,7 +2,7 @@
 
 [Current setup 2567 gallery](setup_2567/README.md)
 
-These seven historical figures document **hybrid LightGBM with corrected equity risk premium units, a 36-month target, five features and 1:1 oversampling**. The source ledger records the ERP formula and model, training-data, prediction and image hashes under `lightgbm_runs`. The reference backtest uses archived inputs. [Source ledger](sources.json) · [Reference results](../../README.md#run-the-lightgbm-reference-backtest)
+These seven historical figures document **hybrid LightGBM with corrected equity risk premium units, a 36-month target, five features and 1:1 oversampling**. The source ledger records the ERP formula and model, training-data, prediction and image hashes under `lightgbm_runs`. The reference backtest uses archived inputs. [Source ledger](sources.json) · [Reference results](../experiments/reference-robustness.md#official-results-and-checks)
 
 ## Out-of-sample evaluation
 
