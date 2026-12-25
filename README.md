@@ -37,6 +37,7 @@ With 100 units contributed each month from 1962 through 2020, the strategy earne
 - [Project Structure](#project-structure)
 - [How to Run](#how-to-run)
   - [1. Forecasting Pipeline](#1-forecasting-pipeline)
+    - [Load the fitted setup 2567 model](#load-the-fitted-setup-2567-model)
   - [2. Data Engineering Infrastructure (PoC)](#2-data-engineering-infrastructure-poc)
 - [Research Artifacts & Diagnostic Outputs](#research-artifacts--diagnostic-outputs)
 - [Roadmap](#roadmap)
@@ -261,6 +262,33 @@ In the historical 2005–2020 sensitivity audit, the hybrid result of **+13.27 p
 
 **Strategy follow-up.** The later [classification/regression strategy study](docs/experiments/signal-strategies/results.md) does not support replacing this research reference with regression, or replacing DCA with a validated trading system. The best development-selected regression policy underperformed DCA in evaluation; the largest regression evaluation ROI came from a retrospectively chosen policy with just two alerts.
 
+#### Run the LightGBM reference backtest
+
+```bash
+python -m scripts.run_reference_backtest
+```
+
+Run from the repository root with the bundled `models/data/sp500.csv` and `models/reference/archived_features.csv`. The data downloader's SPY option writes ETF prices under `sp500.csv`, so keep the bundled index snapshot for reproduction.
+
+The backtest evaluates all 492 signals from January 1982 through December 2022, with an expanding history starting in 1962 and a fresh fit every January. Both portfolios start from zero and are valued at the close on 2 January 2026. The historical 2005–2020 comparison documents the calendar of the earlier multi-horizon study. [Calendar and leakage audit](docs/experiments/reference-robustness.md#why-the-reference-uses-20052020)
+
+| Signal period | Strategy | Contributed | Final wealth | Cumulative ROI | XIRR | Max drawdown |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 1982–2022 | DCA | 49,200 | 611,109.68 | 1,142.09% | 9.07% | −56.78% |
+| 1982–2022 | LightGBM | 49,200 | 560,286.17 | 1,038.79% | 8.79% | −56.78% |
+
+Each invocation creates a fresh run folder under `models/backtest/reference/`. Use `--out-dir <directory>` to change the parent directory. A completed run contains a manifest.
+
+| Output | Contents |
+| --- | --- |
+| `comparison.csv` | Paired capital, final wealth, ROI, XIRR and flow-adjusted maximum drawdown |
+| `manifest.json` | Periods, model parameters, input hashes and library versions |
+| `1982-2022/walk_forward_predictions.csv` | Monthly scores, alerts, label maturities and execution dates |
+| `1982-2022/fold_audit.csv` and `1982-2022/classification.json` | Annual feature and label cutoffs, and predictive metrics |
+| `1982-2022/dca_daily.csv` and `1982-2022/lightgbm_daily.csv` | Daily wealth, cash, contributions and drawdown |
+
+---
+
 ### Explainable AI (XAI) via Tree SHAP
 
 The final HistGB refit uses all labeled months from 1962 through 2020. Tree SHAP explains its class-1 log-odds. The pipeline checks that the baseline plus all feature contributions reproduces the model's raw output for every training row.
@@ -477,47 +505,29 @@ python -m models.run_pipeline --no-mlflow --publish-figures
 
 The [gallery](docs/images/setup_2567/README.md) lists all figures. The [manifest](docs/images/setup_2567/manifest.json) records the data and figure hashes, parameters and library versions. The [model guide](models/README.md) describes the individual stages.
 
-#### Run the LightGBM reference backtest
+#### Load the fitted setup 2567 model
 
-```bash
-python -m scripts.run_reference_backtest
-```
+The final refit uses all labeled months from 1962 through 2020 for in-sample explanations. For out-of-sample results, use the annual walk-forward predictions.
 
-Run from the repository root with the bundled `models/data/sp500.csv` and `models/reference/archived_features.csv`. The data downloader's SPY option writes ETF prices under `sp500.csv`, so keep the bundled index snapshot for reproduction.
+Pass a monthly feature DataFrame built with the pipeline's publication lags. The metadata specifies the feature order and the class-0 risk threshold.
 
-The backtest evaluates all 492 signals from January 1982 through December 2022, with an expanding history starting in 1962 and a fresh fit every January. Both portfolios start from zero and are valued at the close on 2 January 2026. The historical 2005–2020 comparison documents the calendar of the earlier multi-horizon study. [Calendar and leakage audit](docs/experiments/reference-robustness.md#why-the-reference-uses-20052020)
-
-| Signal period | Strategy | Contributed | Final wealth | Cumulative ROI | XIRR | Max drawdown |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| 1982–2022 | DCA | 49,200 | 611,109.68 | 1,142.09% | 9.07% | −56.78% |
-| 1982–2022 | LightGBM | 49,200 | 560,286.17 | 1,038.79% | 8.79% | −56.78% |
-
-Each invocation creates a fresh run folder under `models/backtest/reference/`. Use `--out-dir <directory>` to change the parent directory. A completed run contains a manifest.
-
-| Output | Contents |
-| --- | --- |
-| `comparison.csv` | Paired capital, final wealth, ROI, XIRR and flow-adjusted maximum drawdown |
-| `manifest.json` | Periods, model parameters, input hashes and library versions |
-| `1982-2022/walk_forward_predictions.csv` | Monthly scores, alerts, label maturities and execution dates |
-| `1982-2022/fold_audit.csv` and `1982-2022/classification.json` | Annual feature and label cutoffs, and predictive metrics |
-| `1982-2022/dca_daily.csv` and `1982-2022/lightgbm_daily.csv` | Daily wealth, cash, contributions and drawdown |
-
-#### Load the historical hybrid model
-
-The saved hybrid booster supports the historical SHAP gallery. Its full-history refit includes the historical evaluation rows.
-
-```python
+`python
 import json
 from pathlib import Path
-import lightgbm as lgb
 
-folder = Path("models/artifacts/selected_lightgbm_erp_corrected/model")
-metadata = json.loads((folder / "metadata.json").read_text())
-model = lgb.Booster(model_file=str(folder / "model.txt"))
-# frame must contain features built with the documented definitions and release lags.
-p_up = model.predict(frame[metadata["features"]])
-p_negative = 1 - p_up
-```
+import joblib
+
+
+def predict_risk(frame):
+    folder = Path('models/metrics/setup_2567/model')
+    metadata = json.loads((folder / 'metadata.json').read_text(encoding='utf-8'))
+    model = joblib.load(folder / 'model.joblib')
+    probabilities = model.predict_proba(frame[metadata['features']])
+    p0 = probabilities[:, metadata['classes'].index(0)]
+    return p0, p0 > metadata['threshold']
+`
+
+The function returns the probability of a non-positive 48-month return and the risk alert for each month. The portfolio moves to cash when the alert coincides with a close below the ten-month moving average.
 
 ---
 
